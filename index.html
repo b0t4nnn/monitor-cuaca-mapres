@@ -351,7 +351,7 @@
   </div>
 
   <script>
-    const TOKEN = "NEOfijXjRXCoj8Fl2YHMvAmXPTV8cNYH";
+    const TOKEN = "nEOfijXjRXCoj8Fl2YHMvAmXPTV8cNYH";
     const HOSTS = [
       "https://sgp1.blynk.cloud/external/api",
       "https://blynk.cloud/external/api"
@@ -447,20 +447,33 @@
 
     async function fetchPin(host, pin) {
       const res = await fetch(`${host}/get?token=${TOKEN}&${pin}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.text()).trim();
+      const text = (await res.text()).trim();
+      if (!res.ok) {
+        if (text.includes("Invalid token")) {
+          throw new Error("Token tidak valid! Cek ulang AuthToken.");
+        }
+        return null;
+      }
+      return text;
     }
 
     async function ambilData() {
       const desc = document.getElementById("statusDesc");
       try {
         let onlineRes = await fetch(`${currentHost}/isHardwareConnected?token=${TOKEN}`, { cache: "no-store" });
-        if (!onlineRes.ok) {
+        let onlineText = await onlineRes.text();
+
+        if (!onlineRes.ok && onlineText.includes("Invalid token")) {
           currentHost = (currentHost === HOSTS[0]) ? HOSTS[1] : HOSTS[0];
           onlineRes = await fetch(`${currentHost}/isHardwareConnected?token=${TOKEN}`, { cache: "no-store" });
+          onlineText = await onlineRes.text();
         }
 
-        const isOnline = await onlineRes.json();
+        if (!onlineRes.ok) {
+          throw new Error(`Server menolak permintaan (${onlineText})`);
+        }
+
+        const isOnline = (onlineText.trim() === "true");
         const dot = document.getElementById("connDot");
         const connText = document.getElementById("connText");
 
@@ -476,16 +489,16 @@
           fetchPin(currentHost, "V0"),
           fetchPin(currentHost, "V1"),
           fetchPin(currentHost, "V2"),
-          fetchPin(currentHost, "V3").catch(() => "AMAN")
+          fetchPin(currentHost, "V3")
         ]);
 
-        const suhu = parseFloat(v0);
-        const tekanan = parseFloat(v1);
-        const tinggi = parseInt(v2, 10);
+        const suhu = v0 !== null ? parseFloat(v0) : NaN;
+        const tekanan = v1 !== null ? parseFloat(v1) : NaN;
+        const tinggi = v2 !== null ? parseInt(v2, 10) : NaN;
         const status = (v3 || "AMAN").replace(/"/g, "").toUpperCase();
 
         if (isNaN(suhu)) {
-          desc.textContent = `Respon V0 belum berupa angka (${v0}). Pastikan ESP32 aktif mengirim ke V0.`;
+          desc.textContent = "Terhubung ke Blynk, menunggu ESP32 mengirim data sensor ke pin V0...";
           return;
         }
 
@@ -564,7 +577,7 @@
 
       } catch (err) {
         document.getElementById("connText").textContent = "Gagal Memuat";
-        desc.textContent = "Detail kendala: " + err.message;
+        desc.textContent = err.message;
       }
     }
 
